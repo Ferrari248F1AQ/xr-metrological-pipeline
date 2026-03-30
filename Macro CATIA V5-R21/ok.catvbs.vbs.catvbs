@@ -1,0 +1,118 @@
+Option Explicit
+
+Sub CATMain()
+
+    ' --- 1. Controllo che ci sia un Part aperto ---
+    If CATIA.Documents.Count = 0 Then
+        MsgBox "Apri prima un documento Part.", vbExclamation
+        Exit Sub
+    End If
+
+    Dim partDoc
+    Set partDoc = CATIA.ActiveDocument
+
+    If TypeName(partDoc) <> "PartDocument" Then
+        MsgBox "Il documento attivo non è un Part.", vbExclamation
+        Exit Sub
+    End If
+
+    Dim part
+    Set part = partDoc.Part
+
+    ' --- 2. Chiedo il file punti (.txt) all'utente ---
+    Dim filePath
+    filePath = CATIA.FileSelectionBox("Seleziona il file punti (.txt)", "*.txt", CatFileSelectionModeOpen)
+
+    If filePath = "" Then
+        MsgBox "Nessun file selezionato.", vbInformation
+        Exit Sub
+    End If
+
+    ' Nome corto del file (senza path) per chiamare il Geometrical Set
+    Dim pos
+    pos = InStrRev(filePath, "\")
+    Dim shortName
+    shortName = Mid(filePath, pos + 1)
+
+    ' --- 3. Creo un Geometrical Set per punti + spline ---
+    Dim hybridBodies
+    Set hybridBodies = part.HybridBodies
+
+    Dim hBody
+    Set hBody = hybridBodies.Add()
+    hBody.Name = "Traj_" & shortName
+
+    ' --- 4. Factory per punti e spline ---
+    Dim hsf
+    Set hsf = part.HybridShapeFactory
+
+    ' Creo subito la spline (vuota), poi aggiungo i punti man mano
+    Dim spline
+    Set spline = hsf.AddNewSpline()
+    spline.SetSplineType 0   ' 0 = interpolazione (passa per i punti)
+
+    Dim nPoints
+    nPoints = 0
+
+    ' --- 5. Apro il file di testo ---
+    Dim fso
+    Set fso = CreateObject("Scripting.FileSystemObject")
+
+    Dim ts
+    Set ts = fso.OpenTextFile(filePath, 1)  ' 1 = ForReading
+
+    Dim line
+    Dim arr
+
+    ' Salto la prima riga (intestazione: index;time_s;X_mm;Y_mm;Z_mm)
+    If Not ts.AtEndOfStream Then
+        line = ts.ReadLine
+    End If
+
+    ' --- 6. Leggo tutte le righe ---
+    Do While Not ts.AtEndOfStream
+        line = ts.ReadLine
+
+        If Trim(line) <> "" Then
+            arr = Split(line, ";")
+
+            ' Mi assicuro che ci siano almeno 5 colonne
+            If UBound(arr) >= 4 Then
+                Dim x, y, z
+                x = CDbl(arr(2))   ' X_mm
+                y = CDbl(arr(3))   ' Y_mm
+                z = CDbl(arr(4))   ' Z_mm
+
+                ' Crea il punto alle coordinate (x, y, z)
+                Dim pt
+                Set pt = hsf.AddNewPointCoord(x, y, z)
+                hBody.AppendHybridShape pt
+                part.UpdateObject pt
+
+                ' Aggiungo il punto alla spline
+                Dim refPt
+                Set refPt = part.CreateReferenceFromObject(pt)
+                spline.AddPoint refPt
+
+                nPoints = nPoints + 1
+            End If
+        End If
+    Loop
+
+    ts.Close
+
+    ' --- 7. Se ho almeno 2 punti, inserisco la spline nel Geometrical Set ---
+    If nPoints >= 2 Then
+        hBody.AppendHybridShape spline
+        part.UpdateObject spline
+    Else
+        MsgBox "Meno di 2 punti letti dal file: nessuna spline creata.", vbExclamation
+    End If
+
+    ' --- 8. Aggiorno il Part ---
+    part.Update
+
+    MsgBox "Import completato per: " & shortName & vbCrLf & _
+           "Punti letti: " & nPoints, vbInformation
+
+End Sub
