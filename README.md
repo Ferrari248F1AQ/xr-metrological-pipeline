@@ -1,2 +1,1 @@
-# xr-metrological-pipeline
-CAD-agnostic XR data pipeline and metrological characterization toolkit for Meta Quest 3
+Scripts and tools for metrological characterization of the Meta Quest 3 inside-out tracking system and for transferring XR-acquired spatial data into any parametric CAD environment. Implements a three-layer, adapter-pattern pipeline (Unity acquisition → Python processing → CAD adapter) demonstrated on CATIA V5 R21. Companion code for the paper "Metrological Characterization and CAD-Agnostic Data Pipeline for Consumer-Grade XR Tracking in Functional Mechanical Design".
